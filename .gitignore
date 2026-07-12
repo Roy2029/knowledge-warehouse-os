@@ -1,0 +1,56 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+.next/
+
+# Data
+data/
+*.db
+
+# Model files
+bge-small-zh/
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Playwright MCP
+.playwright-mcp/
+
+# Claude
+.claude/
+
+# Design docs (not for public repo)
+openspec/
+docs/
+
+# Test cache
+.pytest_cache/
+
+# Frontend build
+app/frontend/dist/
+
+# Temp
+nul
