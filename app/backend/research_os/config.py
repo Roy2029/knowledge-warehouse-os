@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     cookies: str | None = None  # JSON 格式: {"zhihu.com": "cookie_string", ...}
     bilibili_cookie: str | None = None  # B站登录 Cookie，扫码后自动写入 .env（RESEARCH_OS_BILIBILI_COOKIE）
     bilibili_login_at: str | None = None  # 登录时间戳，用于估算有效期
+    xhs_cookie: str | None = None  # 小红书 Cookie，手动配置后写入 .env（RESEARCH_OS_XHS_COOKIE）
 
     # Whisper (语音转写)
     whisper_model_dir: str | None = None  # 本地模型目录路径，如 D:/models/whisper-small-ct2
@@ -106,6 +107,16 @@ class Settings(BaseSettings):
     # Chunking
     chunk_size: int = 500
     chunk_overlap: int = 100
+
+    # ── 小红书反反爬访问治理 ──
+    xhs_main_interval_range: tuple[float, float] = (3.0, 7.0)  # 主站请求常规间隔（秒）
+    xhs_main_long_pause_range: tuple[float, float] = (10.0, 20.0)  # 偶发长 pause 间隔（秒）
+    xhs_long_pause_probability: float = 0.15  # 长 pause 出现概率
+    xhs_cdn_concurrency: int = 4  # CDN 图片并发上限
+    xhs_cdn_image_interval_range: tuple[float, float] = (0.1, 0.3)  # 图片间间隔（秒）
+    xhs_daily_quota: int = 400  # 每日主站请求上限
+    xhs_hourly_quota: int = 150  # 每小时主站请求上限
+    xhs_block_cooldown_hours: int = 4  # 命中风控后暂停批次的冷却时长（小时）
 
 
 settings = Settings()

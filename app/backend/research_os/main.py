@@ -16,6 +16,7 @@ from research_os.api.utils import router as utils_router
 from research_os.api.wiki import router as wiki_router
 from research_os.api.bilibili import router as bilibili_router
 from research_os.api.obsidian import router as obsidian_router
+from research_os.api.xiaohongshu import router as xiaohongshu_router
 from research_os.config import settings
 from research_os.models.base import init_db
 
@@ -55,6 +56,7 @@ app.include_router(utils_router, prefix="/api")
 app.include_router(wiki_router, prefix="/api")
 app.include_router(bilibili_router, prefix="/api")
 app.include_router(obsidian_router, prefix="/api")
+app.include_router(xiaohongshu_router, prefix="/api")
 
 
 @app.get("/api/health")

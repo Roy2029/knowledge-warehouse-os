@@ -14,6 +14,7 @@ from research_os.models.study_session import (
     is_valid_transition,
 )
 from research_os.models.knowledge_note import KnowledgeNote, NoteStatus
+from research_os.models.xhs_quota_counter import XhsQuotaCounter
 from research_os.models.wiki_page import WikiPage
 from research_os.models.wiki_patch import PatchOperation, PatchStatus, WikiPatch
 
@@ -46,6 +47,7 @@ __all__ = [
     "is_valid_transition",
     "KnowledgeNote",
     "NoteStatus",
+    "XhsQuotaCounter",
     "WikiPage",
     "WikiPatch",
     "PatchOperation",

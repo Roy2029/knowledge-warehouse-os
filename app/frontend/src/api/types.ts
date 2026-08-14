@@ -393,6 +393,18 @@ export interface FavoritesImportResponse {
   message: string;
 }
 
+// ---------- Xiaohongshu Cookie ----------
+
+export interface XhsCookieResponse {
+  message: string;
+}
+
+export interface XhsCookieCheckResponse {
+  configured: boolean;
+  valid?: boolean;
+  detail: string;
+}
+
 // ---------- Export ----------
 
 export interface ExportResponse {

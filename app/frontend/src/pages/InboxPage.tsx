@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useCollections, useCreateSource, useSources, useLoginCheck, useLogout } from "../api/hooks";
+import {
+  useCollections,
+  useCreateSource,
+  useSources,
+  useLoginCheck,
+  useLogout,
+  useCheckXhsCookie,
+  useSetXhsCookie,
+  useClearXhsCookie,
+} from "../api/hooks";
 import StatusBadge from "../components/StatusBadge";
 import BilibiliLoginModal from "../components/BilibiliLoginModal";
 import FavoritesImportModal from "../components/FavoritesImportModal";
@@ -32,6 +41,13 @@ export default function InboxPage() {
   const [showFavModal, setShowFavModal] = useState(false);
   const { data: loginCheck } = useLoginCheck();
   const logout = useLogout();
+
+  // Xiaohongshu state
+  const [xhsCookieInput, setXhsCookieInput] = useState("");
+  const [showXhsInput, setShowXhsInput] = useState(false);
+  const { data: xhsCookieCheck, refetch: refetchXhsCookie } = useCheckXhsCookie();
+  const setXhsCookie = useSetXhsCookie();
+  const clearXhsCookie = useClearXhsCookie();
 
   // --- Single import handler ---
   const handleSubmit = async (e: React.FormEvent) => {
@@ -324,6 +340,93 @@ export default function InboxPage() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* 小红书 Section */}
+      <div className="bg-white rounded-lg border p-4 mb-8">
+        <h2 className="text-sm font-medium text-gray-500 mb-3">小红书同步</h2>
+
+        {/* Cookie 状态 */}
+        <div className="mb-3">
+          {xhsCookieCheck?.configured ? (
+            <div className="flex items-center gap-3">
+              <span className={`text-sm font-medium ${xhsCookieCheck.valid ? "text-green-600" : "text-orange-500"}`}>
+                {xhsCookieCheck.valid ? "✓ Cookie 已配置" : "⚠ Cookie 可能无效"}
+              </span>
+              {xhsCookieCheck.detail && (
+                <span className="text-xs text-gray-400">{xhsCookieCheck.detail}</span>
+              )}
+            </div>
+          ) : (
+            <span className="text-sm text-gray-400">未配置 Cookie（无需 Cookie 也可尝试爬取）</span>
+          )}
+        </div>
+
+        {/* Cookie 配置 */}
+        {showXhsInput ? (
+          <div className="space-y-2">
+            <textarea
+              value={xhsCookieInput}
+              onChange={(e) => setXhsCookieInput(e.target.value)}
+              placeholder="从浏览器开发者工具复制 Cookie 字符串..."
+              rows={3}
+              className="w-full px-3 py-2 border rounded-md text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  await setXhsCookie.mutateAsync(xhsCookieInput);
+                  setXhsCookieInput("");
+                  setShowXhsInput(false);
+                  refetchXhsCookie();
+                }}
+                disabled={!xhsCookieInput.trim() || setXhsCookie.isPending}
+                className="px-3 py-1.5 bg-red-500 text-white text-sm rounded-md hover:bg-red-600 disabled:opacity-50 transition-colors"
+              >
+                {setXhsCookie.isPending ? "保存中..." : "保存 Cookie"}
+              </button>
+              <button
+                onClick={() => {
+                  setShowXhsInput(false);
+                  setXhsCookieInput("");
+                }}
+                className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700 transition-colors"
+              >
+                取消
+              </button>
+            </div>
+            {setXhsCookie.isError && (
+              <p className="text-xs text-red-600">{(setXhsCookie.error as Error).message}</p>
+            )}
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              onClick={() => setShowXhsInput(true)}
+              className="px-3 py-1.5 bg-red-500 text-white text-sm rounded-md hover:bg-red-600 transition-colors"
+            >
+              {xhsCookieCheck?.configured ? "更新 Cookie" : "配置 Cookie"}
+            </button>
+            {xhsCookieCheck?.configured && (
+              <button
+                onClick={async () => {
+                  await clearXhsCookie.mutateAsync();
+                  refetchXhsCookie();
+                }}
+                className="px-3 py-1.5 text-sm text-gray-500 hover:text-red-500 transition-colors"
+              >
+                清除 Cookie
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 使用提示 */}
+        <p className="text-xs text-gray-400 mt-3">
+          在浏览器中打开 xiaohongshu.com 并登录，然后按 F12 → 应用/Application → Cookie →
+          复制全部 Cookie 字符串粘贴到上方。支持 <code className="bg-gray-100 px-1 rounded">xiaohongshu.com/explore/</code>{" "}
+          链接导入，无需 Cookie 也可尝试爬取公开笔记。
+        </p>
       </div>
 
       {/* Recent Sources */}

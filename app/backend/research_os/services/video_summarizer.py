@@ -83,6 +83,33 @@ PROMPT_STYLES: dict[str, str] = {
     "bullet": VIDEO_SUMMARIZE_PROMPT_BULLET,
 }
 
+# ─── 文章 / 笔记总结 Prompt ──────────────────────────────
+
+ARTICLE_SUMMARIZE_PROMPT = """你是一个专业的知识笔记助手。请将以下文章或笔记内容整理成结构化、信息完整的 Markdown 笔记。
+
+## 语言要求
+- 笔记必须使用 **中文** 撰写。
+- 专有名词、技术术语保留 **英文**。
+
+## 任务
+根据下面的内容，生成结构化的 Markdown 笔记：
+
+1. **标题与分类**：如果内容有标题则使用原标题，否则生成一个概括性主标题
+2. **信息完整**：保留所有关键事实、数据、示例、结论和建议
+3. **去除无关内容**：省略重复内容、废话、广告
+4. **结构化组织**：使用 `##` 标题划分章节，段落简短
+5. **可读布局**：合理使用项目符号、引用块、表格
+6. **保持原意**：不要发明原文没有的信息
+
+原文标题：{title}
+
+原文内容：
+---
+{content}
+---
+
+请始终遵循这些规则。不要将输出包裹在代码块中。"""
+
 MERGE_PROMPT = """你将收到多个来自同一视频的 Markdown 笔记片段，请合并成一份完整笔记：
 - 只做合并与去重，不要发明新内容
 - 保持原有标题层级与 Markdown 结构
@@ -326,3 +353,54 @@ async def summarize_transcript(
     logger.info("Merging %d partials", len(partials))
     result = await _merge_partials(partials, client, model)
     return result
+
+
+async def summarize_article(
+    text: str,
+    title: str = "",
+    model: str | None = None,
+    max_chars: int | None = None,
+) -> str:
+    """文章 / 笔记内容 LLM 总结入口。
+
+    适用于小红书笔记、文章等纯文本内容的总结。
+    如果内容较短（低于 max_chars），单次调用即可完成。
+
+    Args:
+        text: 文章正文内容。
+        title: 文章标题。
+        model: LLM 模型名，为空则使用 config 默认值。
+        max_chars: 单次调用的最大字符数，超过此长度自动截断前部。
+
+    Returns:
+        结构化 Markdown 总结。
+    """
+    if not text:
+        raise ValueError("text is empty")
+
+    client = _create_llm_client()
+    model_name = model or settings.video_summarize_model or settings.llm_model
+
+    # 如果内容太长，截断前部（保留最新内容，文章通常后部更重要）
+    if max_chars is None:
+        max_chars = 8000
+    if len(text) > max_chars:
+        text = text[-max_chars:]
+        logger.info("Article text truncated to %d chars (tail)", max_chars)
+
+    prompt = ARTICLE_SUMMARIZE_PROMPT.format(
+        title=title or "未命名笔记",
+        content=text,
+    )
+
+    resp = await client.chat.completions.create(
+        model=model_name,
+        messages=[
+            {"role": "system", "content": "你是一个专业的知识笔记助手。"},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.3,
+    )
+
+    result = resp.choices[0].message.content or ""
+    return result.strip()

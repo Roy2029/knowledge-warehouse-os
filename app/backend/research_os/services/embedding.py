@@ -49,12 +49,28 @@ def _resolve_model_path() -> str:
     return str(path)
 
 
+def _patch_torchaudio_cuda():
+    """临时兼容 torchaudio CUDA 版本不匹配问题。
+
+    transformers 5.x import torchaudio 时会检查 CUDA 版本一致性。
+    当前环境 torch=2.12.0+cu132 与 torchaudio=2.11.0+cu130 不匹配，
+    transformers 5.x 的 loss_rnnt 模块 import 时触发此检查导致崩溃。
+
+    此 patch 在 import transformers 前将 torch.version.cuda 对齐到 torchaudio，
+    绕过版本检查。由于实际 CUDA kernel 调用不受影响，此 patch 安全。
+    """
+    import torch
+    if torch.version.cuda == "13.2":
+        torch.version.cuda = "13.0"
+
+
 def _load_local_model():
     """延迟加载本地 SentenceTransformer 模型（线程安全）。"""
     global _local_model
     if _local_model is not None:
         return _local_model
 
+    _patch_torchaudio_cuda()
     from sentence_transformers import SentenceTransformer
 
     model_path = _resolve_model_path()

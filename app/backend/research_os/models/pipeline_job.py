@@ -27,6 +27,9 @@ class JobType(str, enum.Enum):
     CLUSTER = "cluster"
     SYNC_OBSIDIAN = "sync_obsidian"
     FETCH = "fetch"
+    FETCH_XHS = "fetch_xhs"
+    OCR_XHS = "ocr_xhs"
+    MERGE_XHS = "merge_xhs"
 
 
 class JobStatus(str, enum.Enum):

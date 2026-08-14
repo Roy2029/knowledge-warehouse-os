@@ -393,6 +393,21 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // Xiaohongshu Cookie
+  setXhsCookie: (cookie: string) =>
+    request<import("./types").XhsCookieResponse>("/xhs/cookie", {
+      method: "POST",
+      body: JSON.stringify({ cookie }),
+    }),
+
+  checkXhsCookie: () =>
+    request<import("./types").XhsCookieCheckResponse>("/xhs/cookie/check"),
+
+  clearXhsCookie: () =>
+    request<import("./types").XhsCookieResponse>("/xhs/cookie", {
+      method: "DELETE",
+    }),
+
   // Export
   exportSource: (id: string, targetDir?: string) =>
     request<import("./types").ExportResponse>(`/sources/${id}/export`, {

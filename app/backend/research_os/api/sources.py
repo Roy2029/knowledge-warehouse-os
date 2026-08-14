@@ -54,6 +54,12 @@ _VIDEO_PATTERNS: list[tuple[re.Pattern, str, str]] = [
     (re.compile(r"youtu\.be/"), "video", "youtube"),
 ]
 
+_XHS_NOTE_PATTERN: tuple[re.Pattern, str, str] = (
+    re.compile(r"xiaohongshu\.com/(?:explore|discovery/item|user/profile)/"),
+    "xhs_note",
+    "xiaohongshu",
+)
+
 
 def _detect_source_type(url: str) -> tuple[str, str | None]:
     """根据 URL 自动检测 Source 类型和平台。
@@ -67,6 +73,10 @@ def _detect_source_type(url: str) -> tuple[str, str | None]:
     for pattern, src_type, platform in _VIDEO_PATTERNS:
         if pattern.search(url):
             return (src_type, platform)
+
+    # 检测小红书图文笔记链接
+    if _XHS_NOTE_PATTERN[0].search(url):
+        return (_XHS_NOTE_PATTERN[1], _XHS_NOTE_PATTERN[2])
 
     return ("article", None)
 
@@ -105,8 +115,10 @@ async def create_source(
         if detected_platform:
             platform = detected_platform
 
+    src_type = SourceType(body.type or detected_type)
+
     src = Source(
-        type=SourceType(body.type or detected_type),
+        type=src_type,
         url=body.url,
         platform=platform,
         collection_id=body.collection_id,
@@ -117,8 +129,11 @@ async def create_source(
     await db.commit()
     await db.refresh(src)
 
-    # 自动触发 FETCH job（新建 source 不会有活跃 job，无需检查）
-    await create_job(db, src.id, JobType.FETCH)
+    # 根据 Source 类型自动触发对应的 FETCH job
+    if src_type == SourceType.XHS_NOTE:
+        await create_job(db, src.id, JobType.FETCH_XHS)
+    else:
+        await create_job(db, src.id, JobType.FETCH)
     src.status = SourceStatus.FETCHING
     await db.commit()
 
@@ -296,7 +311,12 @@ async def trigger_process(
                    f"请等待其完成或调用 /retry",
         )
 
-    job = await create_job(db, source_id, JobType.FETCH)
+    # 根据 Source 类型选择初始 JobType
+    if src.type == SourceType.XHS_NOTE:
+        first_job_type = JobType.FETCH_XHS
+    else:
+        first_job_type = JobType.FETCH
+    job = await create_job(db, source_id, first_job_type)
     src.status = SourceStatus.FETCHING
     await db.commit()
 
@@ -321,7 +341,7 @@ async def retry_source(
             detail=f"Source 已有 {len(active_jobs)} 个活跃 job，请等待其完成",
         )
 
-    # 找到最后一个失败的 job，从该 stage 重试；若无失败 job 则从 FETCH 开始
+    # 找到最后一个失败的 job，从该 stage 重试；若无失败 job 则根据 Source 类型选择初始 stage
     failed_stmt = (
         select(PipelineJob)
         .where(
@@ -338,7 +358,11 @@ async def retry_source(
         retry_type = last_failed.job_type
         input_refs = last_failed.input_refs
     else:
-        retry_type = JobType.FETCH
+        # 根据 Source 类型选择初始 JobType
+        if src.type == SourceType.XHS_NOTE:
+            retry_type = JobType.FETCH_XHS
+        else:
+            retry_type = JobType.FETCH
         input_refs = None
 
     job = await create_job(db, source_id, retry_type, input_refs=input_refs)

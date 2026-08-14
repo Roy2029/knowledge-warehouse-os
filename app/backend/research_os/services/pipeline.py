@@ -80,6 +80,9 @@ _RESOURCE_TYPES: dict[JobType, str] = {
     JobType.TRANSCRIBE: _RESOURCE_TYPE_GPU,
     JobType.SUMMARIZE: _RESOURCE_TYPE_CPU,
     JobType.EMBED: _RESOURCE_TYPE_GPU,
+    JobType.FETCH_XHS: _RESOURCE_TYPE_CPU,
+    JobType.OCR_XHS: _RESOURCE_TYPE_GPU,
+    JobType.MERGE_XHS: _RESOURCE_TYPE_CPU,
 }
 
 
@@ -238,6 +241,34 @@ async def mark_job_retry_or_fail(
     return job.status
 
 
+async def mark_job_permanent_failure(
+    db: AsyncSession,
+    job: PipelineJob,
+    error_message: str,
+) -> None:
+    """将 Job 标记为永久失败：不重试、不消耗重试次数。
+
+    用于确定性失败（如笔记 404 被删、Cookie 失效），
+    重试也无法改变结果，避免白耗重试次数。
+    """
+    job.status = JobStatus.FAILED
+    job.error_message = error_message
+    job.finished_at = datetime.now(timezone.utc)
+    await release_lock(db, job)
+    logger.error("Job %s permanently failed (no retry): %s", job.id, error_message)
+
+
+async def requeue_job(db: AsyncSession, job: PipelineJob, delay_seconds: int) -> None:
+    """将 Job 重新入队：恢复 PENDING 并推迟 run_after（不增加尝试次数）。
+
+    用于配额不足或命中风控冷却等"稍后重试"场景，保持 PENDING 由 worker 重新拾取。
+    """
+    job.status = JobStatus.PENDING
+    job.run_after = datetime.now(timezone.utc) + timedelta(seconds=delay_seconds)
+    await release_lock(db, job)
+    logger.info("Job %s re-queued as PENDING (deferred %ds)", job.id, delay_seconds)
+
+
 # ---------- 状态机 ----------
 
 # Job 完成后的下一个 Job 映射
@@ -252,6 +283,9 @@ _NEXT_JOB_MAP: dict[JobType, JobType | None] = {
     JobType.EXTRACT_AUDIO: JobType.TRANSCRIBE,
     JobType.TRANSCRIBE: JobType.SUMMARIZE,
     JobType.SUMMARIZE: JobType.PARSE,
+    JobType.FETCH_XHS: JobType.OCR_XHS,
+    JobType.OCR_XHS: JobType.MERGE_XHS,
+    JobType.MERGE_XHS: None,  # 在 mark_job_success 中根据 document_id 决定是否级联到 SUMMARIZE
 }
 
 # Job 完成后的 Source 状态映射
@@ -261,11 +295,14 @@ _JOB_SOURCE_STATUS_MAP: dict[JobType, SourceStatus] = {
     JobType.DOWNLOAD: SourceStatus.FETCHED,
     JobType.EXTRACT_AUDIO: SourceStatus.TRANSCRIBING,
     JobType.TRANSCRIBE: SourceStatus.TRANSCRIBED,
-    JobType.SUMMARIZE: SourceStatus.TRANSCRIBED,
+    JobType.SUMMARIZE: SourceStatus.PARSED,
     JobType.PARSE: SourceStatus.PARSED,
     JobType.CHUNK: SourceStatus.CHUNKED,
     JobType.EMBED: SourceStatus.READY,
     JobType.CLUSTER: SourceStatus.CLUSTERED,
+    JobType.FETCH_XHS: SourceStatus.FETCHED,
+    JobType.OCR_XHS: SourceStatus.FETCHED,
+    JobType.MERGE_XHS: SourceStatus.PARSED,
 }
 
 
@@ -309,6 +346,22 @@ async def mark_job_success(db: AsyncSession, job: PipelineJob) -> None:
             next_type = JobType.SUMMARIZE
         else:
             next_type = None  # EXTRACT_AUDIO 已在 handler 中创建
+    elif job.job_type == JobType.MERGE_XHS:
+        # MERGE_XHS 成功后如果产生了 document_id，级联到 SUMMARIZE
+        output = job.output_refs or {}
+        if output.get("document_id"):
+            next_type = JobType.SUMMARIZE
+        else:
+            next_type = None
+    elif job.job_type == JobType.SUMMARIZE:
+        # SUMMARIZE 后根据 Source 类型选择下一阶段：
+        # XHS → CHUNK（跳过 PARSE，内容已是结构化 Markdown）
+        # 视频 → PARSE（由 _NEXT_JOB_MAP 处理）
+        src = await db.get(Source, job.source_id)
+        if src and src.type == SourceType.XHS_NOTE:
+            next_type = JobType.CHUNK
+        else:
+            next_type = _NEXT_JOB_MAP.get(job.job_type)
     else:
         next_type = _NEXT_JOB_MAP.get(job.job_type)
 
@@ -359,6 +412,10 @@ async def process_job(db: AsyncSession, job: PipelineJob, worker_id: str) -> Non
         from research_os.worker.handlers import run_handler
 
         await run_handler(db, job)
+        if job.status in (JobStatus.FAILED, JobStatus.PENDING):
+            # handler 短路：已自行处理状态（永久失败 mark_job_permanent_failure
+            # 或重新入队 requeue_job），不再走成功/重试逻辑
+            return
         await mark_job_success(db, job)
         write_job_log(job.id, "Job completed successfully")
     except Exception as exc:

@@ -183,6 +183,36 @@ export function useFavoritesImport() {
   });
 }
 
+// ---------- Xiaohongshu Cookie ----------
+
+export function useCheckXhsCookie() {
+  return useQuery<import("./types").XhsCookieCheckResponse>({
+    queryKey: ["xhs-cookie"],
+    queryFn: api.checkXhsCookie,
+    staleTime: 30000,
+  });
+}
+
+export function useSetXhsCookie() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (cookie: string) => api.setXhsCookie(cookie),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["xhs-cookie"] });
+    },
+  });
+}
+
+export function useClearXhsCookie() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.clearXhsCookie(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["xhs-cookie"] });
+    },
+  });
+}
+
 // ---------- Export ----------
 
 export function useExportSource() {

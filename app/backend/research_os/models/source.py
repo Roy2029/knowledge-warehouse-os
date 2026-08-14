@@ -21,6 +21,7 @@ class SourceType(str, enum.Enum):
     AUDIO = "audio"
     PDF = "pdf"
     NOTE = "note"
+    XHS_NOTE = "xhs_note"
 
 
 class SourceStatus(str, enum.Enum):
